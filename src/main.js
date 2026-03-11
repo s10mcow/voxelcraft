@@ -6,7 +6,8 @@ import {
   MAX_CHUNK_REBUILDS_PER_FRAME,
   REACH_DISTANCE,
 } from './config.js';
-import { BlockType, MINE_TIME } from './world/blocks.js';
+import { BlockType, BLOCK_NAMES, MINE_TIME } from './world/blocks.js';
+import { ITEM_NAMES, TOOL_STATS, isBlockItem } from './world/items.js';
 import { World } from './world/World.js';
 import { buildChunkMeshes } from './world/ChunkMesher.js';
 import { Player } from './player/Player.js';
@@ -20,23 +21,27 @@ import { Blocker } from './ui/Blocker.js';
 import { HealthBar } from './ui/HealthBar.js';
 import { Notification } from './ui/Notification.js';
 import { Inventory } from './ui/Inventory.js';
+import { InventoryScreen } from './ui/InventoryScreen.js';
+import { CraftingScreen } from './ui/CraftingScreen.js';
 import { MobManager } from './entities/MobManager.js';
 import { DropManager } from './entities/DropManager.js';
 
 // ─── Bootstrap ─────────────────────────────────────────────
-const world      = new World();
-const renderer   = new Renderer();
-const controls   = new Controls(renderer.domElement);
-const player     = new Player(world);
-const highlight  = new Highlight(renderer.scene);
-const inventory  = new Inventory();
-const hotbar     = new Hotbar();
-const debug      = new Debug();
-const blocker    = new Blocker(controls);
-const healthBar  = new HealthBar();
-const notification = new Notification();
-const mobManager = new MobManager(renderer.scene, world);
-const dropManager = new DropManager(renderer.scene);
+const world         = new World();
+const renderer      = new Renderer();
+const controls      = new Controls(renderer.domElement);
+const player        = new Player(world);
+const highlight     = new Highlight(renderer.scene);
+const inventory     = new Inventory();
+const hotbar        = new Hotbar();
+const debug         = new Debug();
+const blocker       = new Blocker(controls);
+const healthBar     = new HealthBar();
+const notification  = new Notification();
+const mobManager    = new MobManager(renderer.scene, world);
+const dropManager   = new DropManager(renderer.scene);
+const inventoryScreen = new InventoryScreen(inventory);
+const craftingScreen  = new CraftingScreen(inventory);
 
 // ── Generate initial chunks & spawn ───────────────────────
 for (let dx = -RENDER_DISTANCE; dx <= RENDER_DISTANCE; dx++) {
@@ -71,6 +76,50 @@ function unloadChunk(key) {
   }
 }
 
+// ── Tool helpers ──────────────────────────────────────────
+function getHeldItem() {
+  return inventory.getSlot(hotbar.selectedSlot);
+}
+
+function getMiningSpeedMult(blockType) {
+  const item = getHeldItem();
+  if (!item) return 1;
+  const stats = TOOL_STATS[item.itemId];
+  if (!stats || !stats.affectedBlocks.includes(blockType)) return 1;
+  return stats.speedMult;
+}
+
+function getMobDamage() {
+  const item = getHeldItem();
+  if (!item) return 1;
+  return TOOL_STATS[item.itemId]?.damage ?? 1;
+}
+
+// ── Screen management ─────────────────────────────────────
+function openInventory() {
+  blocker.suppress();
+  document.exitPointerLock();
+  inventoryScreen.open();
+}
+
+function closeInventory() {
+  inventoryScreen.close();
+  blocker.unsuppress();
+  blocker.el.style.display = 'flex';
+}
+
+function openCraftingTable() {
+  blocker.suppress();
+  document.exitPointerLock();
+  craftingScreen.open();
+}
+
+function closeCraftingTable() {
+  craftingScreen.close();
+  blocker.unsuppress();
+  blocker.el.style.display = 'flex';
+}
+
 // ── Mob raycaster ─────────────────────────────────────────
 const mobRaycaster = new THREE.Raycaster();
 mobRaycaster.far = REACH_DISTANCE;
@@ -86,7 +135,7 @@ function handleMobHit() {
   controls.consumeAttack();
   const mob = mobManager.getMobByMesh(hits[0].object);
   if (!mob) return true;
-  const drops = mobManager.hitMob(mob);
+  const drops = mobManager.hitMob(mob, getMobDamage());
   if (drops) {
     const name = mob.type.charAt(0).toUpperCase() + mob.type.slice(1);
     notification.show([`${name} dropped:`, ...drops]);
@@ -95,7 +144,7 @@ function handleMobHit() {
 }
 
 // ── Mining ────────────────────────────────────────────────
-let miningBlock    = null;   // { x, y, z, type }
+let miningBlock    = null;
 let miningProgress = 0;
 
 function handleMining(dt, hit) {
@@ -106,13 +155,13 @@ function handleMining(dt, hit) {
     return;
   }
 
-  // Changed target → reset
   if (!miningBlock || miningBlock.x !== hit.x || miningBlock.y !== hit.y || miningBlock.z !== hit.z) {
     miningBlock    = { x: hit.x, y: hit.y, z: hit.z, type: world.getBlock(hit.x, hit.y, hit.z) };
     miningProgress = 0;
   }
 
-  const time = MINE_TIME[miningBlock.type] ?? 1.0;
+  const baseTime = MINE_TIME[miningBlock.type] ?? 1.0;
+  const time     = baseTime / getMiningSpeedMult(miningBlock.type);
   miningProgress += dt / time;
   highlight.setProgress(Math.min(miningProgress, 1));
 
@@ -132,8 +181,9 @@ function handleBlockPlace(hit) {
   if (!controls.consumeUse()) return;
   if (!hit || hit.prevX === undefined) return;
 
-  const blockType = hotbar.selectedBlock;
-  if (!inventory.has(blockType)) return;
+  const heldItem = getHeldItem();
+  if (!heldItem || !isBlockItem(heldItem.itemId)) return;
+  const blockType = heldItem.itemId;
 
   const px = Math.floor(player.position.x);
   const py = Math.floor(player.position.y);
@@ -185,7 +235,20 @@ function gameLoop() {
   requestAnimationFrame(gameLoop);
   const dt = Math.min(clock.getDelta(), 0.1);
 
-  if (controls.locked) {
+  // ── Screen toggles (work regardless of pointer-lock state) ──
+  const esc = controls.consumeEscape();
+
+  if (controls.consumeInventory() || (inventoryScreen.isOpen && esc)) {
+    if (inventoryScreen.isOpen) closeInventory();
+    else if (!craftingScreen.isOpen) openInventory();
+  }
+
+  if (craftingScreen.isOpen && (controls.consumeInteract() || esc)) {
+    closeCraftingTable();
+  }
+
+  // ── Main game logic (only while pointer-locked and no screen open) ──
+  if (controls.locked && !inventoryScreen.isOpen && !craftingScreen.isOpen) {
     if (controls.consumeSlotChange()) hotbar.select(controls.selectedSlot);
 
     hotbar.show();
@@ -196,26 +259,30 @@ function gameLoop() {
     // Physics
     player.update(dt, controls.getMoveDirection(), controls.consumeJump());
 
-    // Raycast for block targeting
+    // Block raycast
     const hit = raycast(world, player.position, controls.pitch, controls.yaw);
 
-    // Interactions (mob hit → mining → place — in priority order)
-    const hitMob = handleMobHit();
-    if (!hitMob) handleMining(dt, hit);
-    handleBlockPlace(hit);
+    // F key: open crafting table if looking at one
+    if (controls.consumeInteract() && hit && hit.block === BlockType.CRAFTING_TABLE) {
+      openCraftingTable();
+    } else {
+      // Interactions
+      const hitMob = handleMobHit();
+      if (!hitMob) handleMining(dt, hit);
+      handleBlockPlace(hit);
+    }
 
-    // Highlight
     highlight.update(hit);
 
-    // Drops pickup
-    dropManager.update(dt, player.position, (blockType) => {
-      inventory.add(blockType);
+    // Drops
+    dropManager.update(dt, player.position, (itemId) => {
+      inventory.add(itemId);
     });
 
     // Mobs
     mobManager.update(dt, player.position.x, player.position.z);
 
-    // Chunk streaming
+    // Streaming
     streamChunks();
 
     // Camera
@@ -227,8 +294,14 @@ function gameLoop() {
     const euler = new THREE.Euler(controls.pitch, controls.yaw, 0, 'YXZ');
     renderer.camera.quaternion.setFromEuler(euler);
 
-    debug.update(dt, player, controls.selectedSlot, chunkMeshes.size, controls.showDebug);
-  } else {
+    // Debug
+    const heldItem = getHeldItem();
+    const heldName = heldItem
+      ? (ITEM_NAMES[heldItem.itemId] ?? BLOCK_NAMES[heldItem.itemId] ?? 'Unknown')
+      : 'Empty';
+    debug.update(dt, player, heldName, chunkMeshes.size, controls.showDebug);
+
+  } else if (!inventoryScreen.isOpen && !craftingScreen.isOpen) {
     hotbar.hide();
     healthBar.hide();
   }

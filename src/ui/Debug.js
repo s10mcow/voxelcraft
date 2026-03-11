@@ -1,7 +1,5 @@
-import { BLOCK_NAMES, HOTBAR_BLOCKS } from '../world/blocks.js';
-
 /**
- * F3-style debug overlay showing FPS, coordinates, etc.
+ * F3-style debug overlay.
  */
 export class Debug {
   constructor() {
@@ -11,15 +9,7 @@ export class Debug {
     this.fps = 0;
   }
 
-  /**
-   * @param {number} dt
-   * @param {import('../player/Player.js').Player} player
-   * @param {number} selectedSlot
-   * @param {number} loadedChunks
-   * @param {boolean} visible
-   */
-  update(dt, player, selectedSlot, loadedChunks, visible) {
-    // FPS counter
+  update(dt, player, heldItemName, loadedChunks, visible) {
     this._frameCount++;
     this._elapsed += dt;
     if (this._elapsed >= 1) {
@@ -41,7 +31,7 @@ export class Debug {
       Block: ${Math.floor(p.x)} ${Math.floor(p.y)} ${Math.floor(p.z)}<br>
       Chunk: ${cx} ${cz}<br>
       Loaded chunks: ${loadedChunks}<br>
-      Selected: ${BLOCK_NAMES[HOTBAR_BLOCKS[selectedSlot]]}
+      Holding: ${heldItemName}
     `;
   }
 }

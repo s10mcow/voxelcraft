@@ -1,26 +1,68 @@
+import { getMaxStack } from '../world/items.js';
+
 /**
- * Tracks how many of each block type the player is carrying.
+ * Slot-based inventory: 36 slots total.
+ *   Slots  0-8  → hotbar
+ *   Slots 9-35  → storage (3 rows × 9)
+ *
+ * Each slot is `{ itemId: number, count: number }` or `null`.
  */
 export class Inventory {
   constructor() {
-    this._counts = new Map();
+    /** @type {Array<{itemId:number,count:number}|null>} */
+    this.slots = new Array(36).fill(null);
   }
 
-  add(blockType, n = 1) {
-    this._counts.set(blockType, this.count(blockType) + n);
+  /**
+   * Add `count` of `itemId`. Stacks into existing slots first, then empties.
+   * Returns how many items could NOT be added (inventory full).
+   */
+  add(itemId, count = 1) {
+    let remaining = count;
+    const max = getMaxStack(itemId);
+
+    for (let i = 0; i < 36 && remaining > 0; i++) {
+      const s = this.slots[i];
+      if (s && s.itemId === itemId && s.count < max) {
+        const take = Math.min(max - s.count, remaining);
+        s.count += take;
+        remaining -= take;
+      }
+    }
+
+    for (let i = 0; i < 36 && remaining > 0; i++) {
+      if (!this.slots[i]) {
+        const take = Math.min(max, remaining);
+        this.slots[i] = { itemId, count: take };
+        remaining -= take;
+      }
+    }
+
+    return remaining;
   }
 
-  remove(blockType) {
-    if (!this.has(blockType)) return false;
-    this._counts.set(blockType, this.count(blockType) - 1);
-    return true;
+  /** Remove `count` of `itemId`. Returns true if all were removed. */
+  remove(itemId, count = 1) {
+    let remaining = count;
+    for (let i = 35; i >= 0 && remaining > 0; i--) {
+      const s = this.slots[i];
+      if (s && s.itemId === itemId) {
+        const take = Math.min(s.count, remaining);
+        s.count -= take;
+        remaining -= take;
+        if (s.count === 0) this.slots[i] = null;
+      }
+    }
+    return remaining === 0;
   }
 
-  has(blockType) {
-    return this.count(blockType) > 0;
+  has(itemId, count = 1) { return this.totalOf(itemId) >= count; }
+
+  totalOf(itemId) {
+    return this.slots.reduce((sum, s) => sum + (s && s.itemId === itemId ? s.count : 0), 0);
   }
 
-  count(blockType) {
-    return this._counts.get(blockType) ?? 0;
-  }
+  getSlot(i)       { return this.slots[i]; }
+  setSlot(i, item) { this.slots[i] = item; }
+  swapSlots(a, b)  { [this.slots[a], this.slots[b]] = [this.slots[b], this.slots[a]]; }
 }

@@ -49,8 +49,8 @@ export class MobManager {
     return null;
   }
 
-  hitMob(mob) {
-    const died = mob.takeDamage(1);
+  hitMob(mob, damage = 1) {
+    const died = mob.takeDamage(damage);
     if (died) {
       const drops = mob.rollDrops();
       mob.dead = true;

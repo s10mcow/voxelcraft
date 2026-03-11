@@ -29,6 +29,9 @@ export class Controls {
     this._usePressed = false;    // right click
     this._slotChanged = false;
     this.attackHeld = false;    // is left mouse currently held?
+    this._inventoryPressed = false;
+    this._interactPressed = false;
+    this._escapePressed = false;
 
     // ── Listeners ──────────────────────────────────────
     document.addEventListener('pointerlockchange', () => {
@@ -45,12 +48,15 @@ export class Controls {
     document.addEventListener('keydown', (e) => {
       this.keys[e.code] = true;
       if (e.code === 'Space') this._jumpPressed = true;
+      if (e.code === 'KeyE') this._inventoryPressed = true;
+      if (e.code === 'KeyF') this._interactPressed = true;
+      if (e.code === 'Escape') this._escapePressed = true;
       if (e.code === 'F3') {
         e.preventDefault();
         this.showDebug = !this.showDebug;
       }
       const num = parseInt(e.key);
-      if (num >= 1 && num <= 7) {
+      if (num >= 1 && num <= 9) {
         this.selectedSlot = num - 1;
         this._slotChanged = true;
       }
@@ -102,8 +108,11 @@ export class Controls {
     return v;
   }
 
-  /** Peek at left-click flag without consuming it. */
   get pendingAttack() { return this._attackPressed; }
+
+  consumeInventory() { const v = this._inventoryPressed; this._inventoryPressed = false; return v; }
+  consumeInteract()  { const v = this._interactPressed;  this._interactPressed  = false; return v; }
+  consumeEscape()    { const v = this._escapePressed;    this._escapePressed    = false; return v; }
 
   /** Returns & clears the left-click flag. */
   consumeAttack() {

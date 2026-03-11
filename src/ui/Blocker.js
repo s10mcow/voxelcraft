@@ -9,16 +9,19 @@ export class Blocker {
     this.el = document.getElementById('blocker');
     this.crosshair = document.getElementById('crosshair');
     this.controls = controls;
+    this._suppressed = false;
 
-    // Click the blocker → request pointer lock
     this.el.addEventListener('click', () => controls.requestLock());
-
-    // Sync visibility with pointer-lock state
     document.addEventListener('pointerlockchange', () => this._sync());
   }
 
+  /** Prevent blocker from showing (e.g. while inventory is open). */
+  suppress()   { this._suppressed = true; this.el.style.display = 'none'; }
+  unsuppress() { this._suppressed = false; }
+
   /** @private */
   _sync() {
+    if (this._suppressed) return;
     const locked = this.controls.locked;
     this.el.style.display = locked ? 'none' : 'flex';
     this.crosshair.style.display = locked ? 'block' : 'none';
