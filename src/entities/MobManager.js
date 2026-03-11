@@ -1,11 +1,19 @@
 import { Mob } from './Mob.js';
 
-const MOB_TYPES = ['sheep', 'cow', 'chicken', 'pig'];
-const INITIAL_COUNT = 20;
-const MAX_MOBS = 35;
-const SPAWN_INTERVAL = 12; // seconds between passive spawns
-const SPAWN_MIN = 14;
-const SPAWN_MAX = 52;
+// Weighted mob type list (chicken/sheep/cow appear 3× more than pig)
+const MOB_POOL = [
+  'sheep', 'sheep', 'sheep',
+  'cow',   'cow',   'cow',
+  'chicken','chicken','chicken',
+  'pig',
+];
+
+const INITIAL_COUNT  = 50;
+const MAX_MOBS       = 80;
+const SPAWN_INTERVAL = 5;   // seconds between passive spawns
+const SPAWN_BATCH    = 3;   // mobs spawned per interval
+const SPAWN_MIN      = 10;
+const SPAWN_MAX      = 48;
 
 /**
  * Spawns, updates, and removes all mobs in the world.
@@ -24,7 +32,6 @@ export class MobManager {
     }
   }
 
-  /** Return every Three.js mesh belonging to a living mob (for raycasting). */
   getAllMeshes() {
     const out = [];
     for (const mob of this.mobs) {
@@ -33,7 +40,6 @@ export class MobManager {
     return out;
   }
 
-  /** Find the mob that owns a given mesh. */
   getMobByMesh(mesh) {
     for (const mob of this.mobs) {
       let found = false;
@@ -43,9 +49,6 @@ export class MobManager {
     return null;
   }
 
-  /**
-   * Hit a mob for 1 heart. Returns the drop strings if it died, otherwise null.
-   */
   hitMob(mob) {
     const died = mob.takeDamage(1);
     if (died) {
@@ -64,20 +67,22 @@ export class MobManager {
     this._spawnTimer -= dt;
     if (this._spawnTimer <= 0) {
       this._spawnTimer = SPAWN_INTERVAL;
-      if (this.mobs.length < MAX_MOBS) this._trySpawn(playerX, playerZ);
+      if (this.mobs.length < MAX_MOBS) {
+        for (let i = 0; i < SPAWN_BATCH; i++) this._trySpawn(playerX, playerZ);
+      }
     }
   }
 
   _trySpawn(cx, cz) {
     const angle = Math.random() * Math.PI * 2;
-    const dist = SPAWN_MIN + Math.random() * (SPAWN_MAX - SPAWN_MIN);
+    const dist  = SPAWN_MIN + Math.random() * (SPAWN_MAX - SPAWN_MIN);
     const x = cx + Math.cos(angle) * dist;
     const z = cz + Math.sin(angle) * dist;
     const y = this.world.getTerrainHeight(Math.floor(x), Math.floor(z));
-    if (y < 25) return; // skip ocean/water spawn points
+    if (y < 25) return;
 
-    const type = MOB_TYPES[Math.floor(Math.random() * MOB_TYPES.length)];
-    const mob = new Mob(type, x, y + 1, z, this.world);
+    const type = MOB_POOL[Math.floor(Math.random() * MOB_POOL.length)];
+    const mob  = new Mob(type, x, y + 1, z, this.world);
     this.scene.add(mob.group);
     this.mobs.push(mob);
   }

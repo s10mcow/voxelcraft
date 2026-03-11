@@ -164,6 +164,20 @@ canvas {
   font-family: monospace;
 }
 
+#hotbar .slot.depleted {
+  opacity: 0.35;
+}
+
+#hotbar .slot .slot-count {
+  position: absolute;
+  bottom: 2px;
+  right: 4px;
+  font-size: 10px;
+  color: #fff;
+  font-family: monospace;
+  text-shadow: 1px 1px 2px #000;
+}
+
 /* ── Notification ────────────────────────────────── */
 
 #notification {

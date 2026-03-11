@@ -28,6 +28,7 @@ export class Controls {
     this._attackPressed = false; // left click
     this._usePressed = false;    // right click
     this._slotChanged = false;
+    this.attackHeld = false;    // is left mouse currently held?
 
     // ── Listeners ──────────────────────────────────────
     document.addEventListener('pointerlockchange', () => {
@@ -61,8 +62,12 @@ export class Controls {
 
     document.addEventListener('mousedown', (e) => {
       if (!this.locked) return;
-      if (e.button === 0) this._attackPressed = true;
+      if (e.button === 0) { this._attackPressed = true; this.attackHeld = true; }
       if (e.button === 2) this._usePressed = true;
+    });
+
+    document.addEventListener('mouseup', (e) => {
+      if (e.button === 0) this.attackHeld = false;
     });
 
     document.addEventListener('contextmenu', (e) => e.preventDefault());
