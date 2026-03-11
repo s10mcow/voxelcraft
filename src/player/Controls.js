@@ -97,6 +97,9 @@ export class Controls {
     return v;
   }
 
+  /** Peek at left-click flag without consuming it. */
+  get pendingAttack() { return this._attackPressed; }
+
   /** Returns & clears the left-click flag. */
   consumeAttack() {
     const v = this._attackPressed;

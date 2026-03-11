@@ -17,6 +17,9 @@ import { Hotbar } from './ui/Hotbar.js';
 import { Debug } from './ui/Debug.js';
 import { Blocker } from './ui/Blocker.js';
 import { HealthBar } from './ui/HealthBar.js';
+import { Notification } from './ui/Notification.js';
+import { MobManager } from './entities/MobManager.js';
+import { REACH_DISTANCE } from './config.js';
 
 // ─── Bootstrap ─────────────────────────────────────────────
 const world = new World();
@@ -28,6 +31,8 @@ const hotbar = new Hotbar();
 const debug = new Debug();
 const blocker = new Blocker(controls);
 const healthBar = new HealthBar();
+const notification = new Notification();
+const mobManager = new MobManager(renderer.scene, world);
 
 // ── Generate initial chunks & spawn player ────────────────
 for (let dx = -RENDER_DISTANCE; dx <= RENDER_DISTANCE; dx++) {
@@ -36,6 +41,7 @@ for (let dx = -RENDER_DISTANCE; dx <= RENDER_DISTANCE; dx++) {
   }
 }
 player.spawnAboveTerrain();
+mobManager.spawnInitial(player.position.x, player.position.z);
 
 // ── Chunk mesh management ─────────────────────────────────
 /** @type {Map<string, THREE.Mesh[]>} */
@@ -66,6 +72,30 @@ function unloadChunk(key) {
     meshes.forEach((m) => { renderer.scene.remove(m); m.geometry.dispose(); });
     chunkMeshes.delete(key);
   }
+}
+
+// ── Mob raycaster ─────────────────────────────────────────
+const mobRaycaster = new THREE.Raycaster();
+mobRaycaster.far = REACH_DISTANCE;
+
+function handleMobInteraction() {
+  if (!controls.pendingAttack) return false;
+  const dir = new THREE.Vector3();
+  renderer.camera.getWorldDirection(dir);
+  mobRaycaster.set(renderer.camera.position, dir);
+  const hits = mobRaycaster.intersectObjects(mobManager.getAllMeshes(), false);
+  if (hits.length === 0) return false;
+
+  controls.consumeAttack(); // prevent block from also being broken
+  const mob = mobManager.getMobByMesh(hits[0].object);
+  if (!mob) return true;
+
+  const drops = mobManager.hitMob(mob);
+  if (drops) {
+    const name = mob.type.charAt(0).toUpperCase() + mob.type.slice(1);
+    notification.show([`${name} dropped:`, ...drops]);
+  }
+  return true;
 }
 
 // ── Block interaction ─────────────────────────────────────
@@ -149,9 +179,15 @@ function gameLoop() {
     // Player physics
     player.update(dt, controls.getMoveDirection(), controls.consumeJump());
 
+    // Mob interaction (checked first so it consumes attack before block logic)
+    handleMobInteraction();
+
     // Block interaction + highlight
     const hit = handleBlockInteraction();
     highlight.update(hit);
+
+    // Mobs
+    mobManager.update(dt, player.position.x, player.position.z);
 
     // Stream chunks around the player
     streamChunks();

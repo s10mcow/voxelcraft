@@ -164,6 +164,30 @@ canvas {
   font-family: monospace;
 }
 
+/* ── Notification ────────────────────────────────── */
+
+#notification {
+  position: fixed;
+  right: 20px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  font-family: monospace;
+  font-size: 13px;
+  line-height: 1.8;
+  padding: 10px 16px;
+  border-left: 3px solid #5b5;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  z-index: 50;
+}
+
+#notification.visible {
+  opacity: 1;
+}
+
 /* ── Health Bar ──────────────────────────────────── */
 
 #healthbar {
