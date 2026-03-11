@@ -2,6 +2,10 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Philosophy
+
+Separate all concerns into multiple files. Keep each file as simple and focused as possible. Vite bundles everything together at the end.
+
 ## Commands
 
 ```bash

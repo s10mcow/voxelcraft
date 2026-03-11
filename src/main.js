@@ -16,6 +16,7 @@ import { Highlight } from './rendering/Highlight.js';
 import { Hotbar } from './ui/Hotbar.js';
 import { Debug } from './ui/Debug.js';
 import { Blocker } from './ui/Blocker.js';
+import { HealthBar } from './ui/HealthBar.js';
 
 // ─── Bootstrap ─────────────────────────────────────────────
 const world = new World();
@@ -26,6 +27,7 @@ const highlight = new Highlight(renderer.scene);
 const hotbar = new Hotbar();
 const debug = new Debug();
 const blocker = new Blocker(controls);
+const healthBar = new HealthBar();
 
 // ── Generate initial chunks & spawn player ────────────────
 for (let dx = -RENDER_DISTANCE; dx <= RENDER_DISTANCE; dx++) {
@@ -141,6 +143,8 @@ function gameLoop() {
       hotbar.select(controls.selectedSlot);
     }
     hotbar.show();
+    healthBar.show();
+    healthBar.update(player.health);
 
     // Player physics
     player.update(dt, controls.getMoveDirection(), controls.consumeJump());
@@ -165,6 +169,7 @@ function gameLoop() {
     debug.update(dt, player, controls.selectedSlot, chunkMeshes.size, controls.showDebug);
   } else {
     hotbar.hide();
+    healthBar.hide();
   }
 
   renderer.render();

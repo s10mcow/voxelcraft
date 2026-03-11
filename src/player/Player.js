@@ -19,6 +19,8 @@ export class Player {
     this.position = new THREE.Vector3(8, 50, 8);
     this.velocity = new THREE.Vector3(0, 0, 0);
     this.onGround = false;
+    this.health = 10;
+    this._peakY = 50;
   }
 
   /**
@@ -38,6 +40,8 @@ export class Player {
    * @param {boolean} jump – true if the player wants to jump this frame
    */
   update(dt, moveDir, jump) {
+    const wasOnGround = this.onGround;
+
     // Gravity
     this.velocity.y += GRAVITY * dt;
 
@@ -71,6 +75,20 @@ export class Player {
     if (this.position.y < 0) {
       this.position.y = 50;
       this.velocity.y = 0;
+    }
+
+    // Track peak Y while airborne for fall damage
+    if (!this.onGround) {
+      this._peakY = Math.max(this._peakY, this.position.y);
+    } else if (!wasOnGround) {
+      // Just landed — apply fall damage if fell more than 3 blocks from peak
+      const fallDist = this._peakY - this.position.y;
+      if (fallDist > 3) {
+        this.health = Math.max(0, this.health - Math.floor(fallDist - 3));
+      }
+      this._peakY = this.position.y;
+    } else {
+      this._peakY = this.position.y;
     }
   }
 
