@@ -1,3 +1,5 @@
+import { ItemType } from './items.js';
+
 /**
  * Mob type definitions: health, movement speed, body dimensions, colors, and drop tables.
  */
@@ -10,8 +12,8 @@ export const MOB_DEFS = {
     head:  { w: 0.4,  h: 0.4,  d: 0.35, color: 0xdddddd },
     legs:  { w: 0.14, h: 0.4,  color: 0x999999, count: 4 },
     drops: [
-      { item: 'Wool',   min: 1, max: 1 },
-      { item: 'Mutton', min: 1, max: 3 },
+      { itemId: ItemType.WOOL,   min: 1, max: 1 },
+      { itemId: ItemType.MUTTON, min: 1, max: 3 },
     ],
   },
   cow: {
@@ -22,8 +24,8 @@ export const MOB_DEFS = {
     head:  { w: 0.5,  h: 0.5,  d: 0.4,  color: 0x6b3f1f },
     legs:  { w: 0.15, h: 0.5,  color: 0x5a3418, count: 4 },
     drops: [
-      { item: 'Leather', min: 1, max: 5 },
-      { item: 'Steak',   min: 1, max: 3 },
+      { itemId: ItemType.LEATHER, min: 1, max: 5 },
+      { itemId: ItemType.STEAK,   min: 1, max: 3 },
     ],
   },
   chicken: {
@@ -34,8 +36,8 @@ export const MOB_DEFS = {
     head:  { w: 0.3,  h: 0.3,  d: 0.3,  color: 0xffffff },
     legs:  { w: 0.08, h: 0.35, color: 0xf5a623, count: 2 },
     drops: [
-      { item: 'Feathers',      min: 1, max: 2 },
-      { item: 'Chicken Breast', min: 1, max: 1 },
+      { itemId: ItemType.FEATHER,        min: 1, max: 2 },
+      { itemId: ItemType.CHICKEN_BREAST, min: 1, max: 1 },
     ],
   },
   pig: {
@@ -46,7 +48,7 @@ export const MOB_DEFS = {
     head:  { w: 0.5,  h: 0.45, d: 0.5,  color: 0xf4a0a0 },
     legs:  { w: 0.14, h: 0.4,  color: 0xe87070, count: 4 },
     drops: [
-      { item: 'Pork Chops', min: 1, max: 3 },
+      { itemId: ItemType.PORK_CHOP, min: 1, max: 3 },
     ],
   },
 };

@@ -25,9 +25,11 @@ export class Mob {
     this._walkTimer = Math.random() * 2;
     this._facing = Math.random() * Math.PI * 2;
     this._damageFlash = 0;
+    this._walkPhase = 0; // for leg animation
 
     this.group = new THREE.Group();
     this._originalColors = new Map();
+    this._legPivots = []; // pivot groups for animation
     this._buildMesh(def);
     this.group.position.copy(this.position);
   }
@@ -53,7 +55,7 @@ export class Mob {
     headMesh.position.set(0, legH + body.h * 0.75 + head.h / 2, body.d / 2 + head.d * 0.3);
     this.group.add(headMesh);
 
-    // Legs
+    // Legs — use pivot groups so rotation pivots at hip
     const legOffsets = legs.count === 4
       ? [
           [-body.w * 0.28,  body.d * 0.28],
@@ -67,9 +69,17 @@ export class Mob {
         ];
 
     for (const [lx, lz] of legOffsets) {
-      const leg = box(legs.w, legH, legs.w, legs.color);
-      leg.position.set(lx, legH / 2, lz);
-      this.group.add(leg);
+      // Pivot sits at hip height (top of leg)
+      const pivot = new THREE.Group();
+      pivot.position.set(lx, legH, lz);
+
+      const legMesh = box(legs.w, legH, legs.w, legs.color);
+      // Mesh hangs down from pivot — offset by -legH/2 so top is at pivot
+      legMesh.position.y = -legH / 2;
+      pivot.add(legMesh);
+
+      this.group.add(pivot);
+      this._legPivots.push(pivot);
     }
   }
 
@@ -82,10 +92,11 @@ export class Mob {
     return this.health <= 0;
   }
 
+  /** Returns [{itemId, count}] */
   rollDrops() {
-    return MOB_DEFS[this.type].drops.map(({ item, min, max }) => {
-      const qty = min + Math.floor(Math.random() * (max - min + 1));
-      return `${qty}x ${item}`;
+    return MOB_DEFS[this.type].drops.map(({ itemId, min, max }) => {
+      const count = min + Math.floor(Math.random() * (max - min + 1));
+      return { itemId, count };
     });
   }
 
@@ -117,6 +128,7 @@ export class Mob {
     }
 
     const { speed } = MOB_DEFS[this.type];
+    const isMoving = this._walkDir.lengthSq() > 0.01;
 
     // Gravity
     this.velocity.y += MOB_GRAVITY * dt;
@@ -154,8 +166,32 @@ export class Mob {
     }
 
     // Face walk direction
-    if (this._walkDir.lengthSq() > 0.01) {
+    if (isMoving) {
       this.group.rotation.y = Math.atan2(this._walkDir.x, this._walkDir.z);
+    }
+
+    // Leg walking animation
+    if (isMoving && this.onGround) {
+      this._walkPhase += dt * speed * 4;
+    } else {
+      // Ease legs back to neutral
+      this._walkPhase += dt * 2;
+    }
+
+    const legCount = this._legPivots.length;
+    if (legCount === 4) {
+      // Diagonal gait: FL+BR swing together, FR+BL swing opposite
+      // pivot indices: 0=FL, 1=FR, 2=BL, 3=BR
+      const swing = isMoving ? 0.5 : 0;
+      this._legPivots[0].rotation.x =  Math.sin(this._walkPhase) * swing;
+      this._legPivots[3].rotation.x =  Math.sin(this._walkPhase) * swing;
+      this._legPivots[1].rotation.x = -Math.sin(this._walkPhase) * swing;
+      this._legPivots[2].rotation.x = -Math.sin(this._walkPhase) * swing;
+    } else if (legCount === 2) {
+      // Bipedal: legs alternate
+      const swing = isMoving ? 0.6 : 0;
+      this._legPivots[0].rotation.x =  Math.sin(this._walkPhase) * swing;
+      this._legPivots[1].rotation.x = -Math.sin(this._walkPhase) * swing;
     }
 
     this.group.position.copy(this.position);

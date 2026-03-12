@@ -165,7 +165,8 @@ canvas {
 }
 
 #hotbar .slot.depleted {
-  opacity: 0.35;
+  background: transparent;
+  border-color: transparent;
 }
 
 #hotbar .slot .slot-count {
@@ -340,6 +341,53 @@ canvas {
   font-family: monospace;
   font-size: 10px;
   margin: 6px 0 3px;
+}
+
+/* ── Death Screen ────────────────────────────────── */
+
+#death-screen {
+  position: fixed;
+  inset: 0;
+  background: rgba(100, 0, 0, 0.82);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 200;
+}
+
+.death-panel {
+  text-align: center;
+  color: #fff;
+  font-family: monospace;
+}
+
+.death-title {
+  font-size: 56px;
+  color: #ff4444;
+  text-shadow: 2px 2px 8px #000;
+  margin-bottom: 16px;
+}
+
+.death-cause {
+  font-size: 18px;
+  color: #ffaaaa;
+  margin-bottom: 32px;
+}
+
+.death-respawn {
+  background: #880000;
+  color: #fff;
+  border: 2px solid #ff4444;
+  border-radius: 4px;
+  padding: 12px 36px;
+  font-size: 18px;
+  font-family: monospace;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.death-respawn:hover {
+  background: #cc0000;
 }
 
 /* ── Debug Overlay ───────────────────────────────── */

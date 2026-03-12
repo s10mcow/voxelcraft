@@ -20,6 +20,7 @@ export class Player {
     this.velocity = new THREE.Vector3(0, 0, 0);
     this.onGround = false;
     this.health = 10;
+    this.deathCause = '';
     this._peakY = 50;
   }
 
@@ -84,12 +85,23 @@ export class Player {
       // Just landed — apply fall damage if fell more than 3 blocks from peak
       const fallDist = this._peakY - this.position.y;
       if (fallDist > 3) {
-        this.health = Math.max(0, this.health - Math.floor(fallDist - 3));
+        const dmg = Math.floor(fallDist - 3);
+        this.health = Math.max(0, this.health - dmg);
+        if (this.health <= 0) this.deathCause = 'Fell from a great height';
       }
       this._peakY = this.position.y;
     } else {
       this._peakY = this.position.y;
     }
+  }
+
+  heal(amount) {
+    this.health = Math.min(10, this.health + amount);
+  }
+
+  damage(amount, cause = 'Killed') {
+    this.health = Math.max(0, this.health - amount);
+    if (this.health <= 0) this.deathCause = cause;
   }
 
   // ── Collision helper ────────────────────────────────

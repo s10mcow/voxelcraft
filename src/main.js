@@ -6,10 +6,11 @@ import {
   MAX_CHUNK_REBUILDS_PER_FRAME,
   REACH_DISTANCE,
 } from './config.js';
-import { BlockType, BLOCK_NAMES, MINE_TIME } from './world/blocks.js';
-import { ITEM_NAMES, TOOL_STATS, isBlockItem } from './world/items.js';
+import { BlockType, BLOCK_NAMES, MINE_TIME, REQUIRES_PICKAXE, UNBREAKABLE } from './world/blocks.js';
+import { ItemType, ITEM_NAMES, TOOL_STATS, isBlockItem, isFood, FOOD_HEAL, isPickaxe, ARMOR_DEFENSE } from './world/items.js';
 import { World } from './world/World.js';
 import { buildChunkMeshes } from './world/ChunkMesher.js';
+import { DayNight } from './world/daynight.js';
 import { Player } from './player/Player.js';
 import { Controls } from './player/Controls.js';
 import { raycast } from './player/Raycast.js';
@@ -23,8 +24,18 @@ import { Notification } from './ui/Notification.js';
 import { Inventory } from './ui/Inventory.js';
 import { InventoryScreen } from './ui/InventoryScreen.js';
 import { CraftingScreen } from './ui/CraftingScreen.js';
+import { DeathScreen } from './ui/DeathScreen.js';
 import { MobManager } from './entities/MobManager.js';
 import { DropManager } from './entities/DropManager.js';
+
+// ── Ore → item drop map ───────────────────────────────────
+const ORE_ITEM_DROP = {
+  [BlockType.COAL_ORE]:    ItemType.COAL,
+  [BlockType.IRON_ORE]:    ItemType.IRON_INGOT,
+  [BlockType.COPPER_ORE]:  ItemType.COPPER_INGOT,
+  [BlockType.GOLD_ORE]:    ItemType.GOLD_INGOT,
+  [BlockType.DIAMOND_ORE]: ItemType.DIAMOND,
+};
 
 // ─── Bootstrap ─────────────────────────────────────────────
 const world         = new World();
@@ -42,6 +53,8 @@ const mobManager    = new MobManager(renderer.scene, world);
 const dropManager   = new DropManager(renderer.scene);
 const inventoryScreen = new InventoryScreen(inventory);
 const craftingScreen  = new CraftingScreen(inventory);
+const deathScreen     = new DeathScreen();
+const dayNight        = new DayNight();
 
 // ── Generate initial chunks & spawn ───────────────────────
 for (let dx = -RENDER_DISTANCE; dx <= RENDER_DISTANCE; dx++) {
@@ -95,6 +108,17 @@ function getMobDamage() {
   return TOOL_STATS[item.itemId]?.damage ?? 1;
 }
 
+// ── Armor ─────────────────────────────────────────────────
+/** Sum up damage reduction from armor items in inventory slots 0-35. */
+function getArmorReduction() {
+  let total = 0;
+  for (let i = 0; i < 36; i++) {
+    const slot = inventory.getSlot(i);
+    if (slot && ARMOR_DEFENSE[slot.itemId]) total += ARMOR_DEFENSE[slot.itemId];
+  }
+  return Math.min(total, 0.8); // cap at 80% reduction
+}
+
 // ── Screen management ─────────────────────────────────────
 function openInventory() {
   blocker.suppress();
@@ -120,6 +144,28 @@ function closeCraftingTable() {
   blocker.el.style.display = 'flex';
 }
 
+// ── Death ─────────────────────────────────────────────────
+let isDead = false;
+
+function handleDeath() {
+  isDead = true;
+  blocker.suppress();
+  document.exitPointerLock();
+  deathScreen.show(player.deathCause, () => {
+    // Respawn
+    isDead = false;
+    player.health = 10;
+    player.deathCause = '';
+    // Clear inventory
+    for (let i = 0; i < 36; i++) inventory.setSlot(i, null);
+    player.spawnAboveTerrain();
+    player.velocity.set(0, 0, 0);
+    blocker.unsuppress();
+    blocker.el.style.display = 'flex';
+    healthBar.update(player.health);
+  });
+}
+
 // ── Mob raycaster ─────────────────────────────────────────
 const mobRaycaster = new THREE.Raycaster();
 mobRaycaster.far = REACH_DISTANCE;
@@ -135,10 +181,20 @@ function handleMobHit() {
   controls.consumeAttack();
   const mob = mobManager.getMobByMesh(hits[0].object);
   if (!mob) return true;
-  const drops = mobManager.hitMob(mob, getMobDamage());
-  if (drops) {
-    const name = mob.type.charAt(0).toUpperCase() + mob.type.slice(1);
-    notification.show([`${name} dropped:`, ...drops]);
+  const result = mobManager.hitMob(mob, getMobDamage());
+  if (result) {
+    const { drops, x, y, z } = result;
+    const lines = [];
+    for (const { itemId, count } of drops) {
+      // Spawn as floating drops
+      for (let i = 0; i < count; i++) {
+        dropManager.spawn(itemId, Math.floor(x), Math.floor(y), Math.floor(z));
+      }
+      const name = ITEM_NAMES[itemId] ?? BLOCK_NAMES[itemId] ?? 'Item';
+      lines.push(`${count}x ${name}`);
+    }
+    const mobName = mob.type.charAt(0).toUpperCase() + mob.type.slice(1);
+    notification.show([`${mobName} dropped:`, ...lines]);
   }
   return true;
 }
@@ -160,6 +216,22 @@ function handleMining(dt, hit) {
     miningProgress = 0;
   }
 
+  // Bedrock is unbreakable
+  if (UNBREAKABLE.has(miningBlock.type)) {
+    highlight.setProgress(0);
+    return;
+  }
+
+  // Blocks that require a pickaxe cannot be mined bare-handed
+  if (REQUIRES_PICKAXE.has(miningBlock.type)) {
+    const held = getHeldItem();
+    if (!held || !isPickaxe(held.itemId)) {
+      miningProgress = 0;
+      highlight.setProgress(0);
+      return;
+    }
+  }
+
   const baseTime = MINE_TIME[miningBlock.type] ?? 1.0;
   const time     = baseTime / getMiningSpeedMult(miningBlock.type);
   miningProgress += dt / time;
@@ -169,7 +241,9 @@ function handleMining(dt, hit) {
     const { x, y, z, type } = miningBlock;
     const dirty = world.setBlock(x, y, z, BlockType.AIR);
     dirty.forEach((k) => dirtyChunks.add(k));
-    dropManager.spawn(type, x, y, z);
+    // Ores drop their material item; other blocks drop themselves
+    const dropId = ORE_ITEM_DROP[type] ?? type;
+    dropManager.spawn(dropId, x, y, z);
     miningBlock    = null;
     miningProgress = 0;
     highlight.setProgress(0);
@@ -193,6 +267,36 @@ function handleBlockPlace(hit) {
   inventory.remove(blockType);
   const dirty = world.setBlock(hit.prevX, hit.prevY, hit.prevZ, blockType);
   dirty.forEach((k) => dirtyChunks.add(k));
+}
+
+// ── Item drop (Z key) ─────────────────────────────────────
+function handleItemDrop() {
+  if (!controls.consumeDrop()) return;
+  const slot = hotbar.selectedSlot;
+  const item = inventory.getSlot(slot);
+  if (!item) return;
+
+  // Remove one from stack (or whole stack if count=1)
+  const dropId = item.itemId;
+  inventory.remove(dropId, 1);
+
+  const px = Math.floor(player.position.x);
+  const py = Math.floor(player.position.y);
+  const pz = Math.floor(player.position.z);
+  dropManager.spawn(dropId, px, py, pz, 3); // 3-second no-pickup window
+}
+
+// ── Eat food (F key) ─────────────────────────────────────
+function handleEatFood() {
+  const heldItem = getHeldItem();
+  if (!heldItem || !isFood(heldItem.itemId)) return false;
+  if (player.health >= 10) return false;
+  const heal = FOOD_HEAL[heldItem.itemId] ?? 1;
+  player.heal(heal);
+  inventory.remove(heldItem.itemId, 1);
+  healthBar.update(player.health);
+  notification.show([`Ate ${ITEM_NAMES[heldItem.itemId]} (+${heal} hearts)`]);
+  return true;
 }
 
 // ── Chunk streaming ───────────────────────────────────────
@@ -235,6 +339,16 @@ function gameLoop() {
   requestAnimationFrame(gameLoop);
   const dt = Math.min(clock.getDelta(), 0.1);
 
+  // Skip most logic while dead or on death screen
+  if (isDead || deathScreen.isOpen) {
+    renderer.render();
+    return;
+  }
+
+  // Day/night
+  dayNight.update(dt);
+  renderer.setDaylight(dayNight.getDaylight());
+
   // ── Screen toggles (work regardless of pointer-lock state) ──
   const esc = controls.consumeEscape();
 
@@ -259,18 +373,32 @@ function gameLoop() {
     // Physics
     player.update(dt, controls.getMoveDirection(), controls.consumeJump());
 
+    // Death check
+    if (player.health <= 0) {
+      handleDeath();
+      renderer.render();
+      return;
+    }
+
     // Block raycast
     const hit = raycast(world, player.position, controls.pitch, controls.yaw);
 
-    // F key: open crafting table if looking at one
-    if (controls.consumeInteract() && hit && hit.block === BlockType.CRAFTING_TABLE) {
-      openCraftingTable();
+    // F key: open crafting table if looking at one, else eat food
+    if (controls.consumeInteract()) {
+      if (hit && hit.block === BlockType.CRAFTING_TABLE) {
+        openCraftingTable();
+      } else {
+        handleEatFood();
+      }
     } else {
       // Interactions
       const hitMob = handleMobHit();
       if (!hitMob) handleMining(dt, hit);
       handleBlockPlace(hit);
     }
+
+    // Z: drop item
+    handleItemDrop();
 
     highlight.update(hit);
 

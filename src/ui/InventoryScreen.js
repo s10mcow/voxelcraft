@@ -74,8 +74,29 @@ export class InventoryScreen {
 
   // ── Interaction ──────────────────────────────────────────
 
-  _onSlotClick(key) {
+  _onSlotClick(key, isRight = false) {
     if (key === 'result') { this._craft(); return; }
+
+    const isCraftSlot = key.startsWith('c');
+
+    // Right-click: place 1 item from selection into target slot
+    if (isRight && this._sel !== null && isCraftSlot) {
+      const a = this._getItem(this._sel);
+      const b = this._getItem(key);
+      if (a) {
+        if (!b) {
+          this._setItem(key, { itemId: a.itemId, count: 1 });
+          a.count--;
+          if (a.count === 0) this._setItem(this._sel, null);
+        } else if (b.itemId === a.itemId && b.count < getMaxStack(a.itemId)) {
+          b.count++;
+          a.count--;
+          if (a.count === 0) this._setItem(this._sel, null);
+        }
+      }
+      this._render();
+      return;
+    }
 
     const item = this._getItem(key);
     if (this._sel === null) {
@@ -142,7 +163,7 @@ export class InventoryScreen {
 
     this.el.innerHTML = html;
     this.el.querySelectorAll('[data-slot]').forEach((el) => {
-      el.addEventListener('mousedown', (e) => { e.stopPropagation(); this._onSlotClick(el.dataset.slot); });
+      el.addEventListener('mousedown', (e) => { e.stopPropagation(); this._onSlotClick(el.dataset.slot, e.button === 2); });
     });
   }
 }

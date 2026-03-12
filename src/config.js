@@ -5,7 +5,7 @@
 
 // ── World ────────────────────────────────────────────────
 export const CHUNK_SIZE = 16;
-export const WORLD_HEIGHT = 64;
+export const WORLD_HEIGHT = 128;
 export const RENDER_DISTANCE = 4;
 export const WORLD_SEED = 42;
 

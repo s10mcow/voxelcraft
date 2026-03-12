@@ -32,6 +32,7 @@ export class Controls {
     this._inventoryPressed = false;
     this._interactPressed = false;
     this._escapePressed = false;
+    this._dropPressed = false;
 
     // ── Listeners ──────────────────────────────────────
     document.addEventListener('pointerlockchange', () => {
@@ -50,6 +51,7 @@ export class Controls {
       if (e.code === 'Space') this._jumpPressed = true;
       if (e.code === 'KeyE') this._inventoryPressed = true;
       if (e.code === 'KeyF') this._interactPressed = true;
+      if (e.code === 'KeyZ') this._dropPressed = true;
       if (e.code === 'Escape') this._escapePressed = true;
       if (e.code === 'F3') {
         e.preventDefault();
@@ -113,6 +115,7 @@ export class Controls {
   consumeInventory() { const v = this._inventoryPressed; this._inventoryPressed = false; return v; }
   consumeInteract()  { const v = this._interactPressed;  this._interactPressed  = false; return v; }
   consumeEscape()    { const v = this._escapePressed;    this._escapePressed    = false; return v; }
+  consumeDrop()      { const v = this._dropPressed;      this._dropPressed      = false; return v; }
 
   /** Returns & clears the left-click flag. */
   consumeAttack() {

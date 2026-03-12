@@ -8,10 +8,10 @@ const MOB_POOL = [
   'pig',
 ];
 
-const INITIAL_COUNT  = 50;
-const MAX_MOBS       = 80;
-const SPAWN_INTERVAL = 5;   // seconds between passive spawns
-const SPAWN_BATCH    = 3;   // mobs spawned per interval
+const INITIAL_COUNT  = 15;
+const MAX_MOBS       = 30;
+const SPAWN_INTERVAL = 8;   // seconds between passive spawns
+const SPAWN_BATCH    = 2;   // mobs spawned per interval
 const SPAWN_MIN      = 10;
 const SPAWN_MAX      = 48;
 
@@ -49,14 +49,19 @@ export class MobManager {
     return null;
   }
 
+  /**
+   * Hit a mob. Returns { drops, x, y, z } if the mob died, null otherwise.
+   * drops is [{itemId, count}].
+   */
   hitMob(mob, damage = 1) {
     const died = mob.takeDamage(damage);
     if (died) {
       const drops = mob.rollDrops();
+      const { x, y, z } = mob.position;
       mob.dead = true;
       this.scene.remove(mob.group);
       this.mobs = this.mobs.filter((m) => m !== mob);
-      return drops;
+      return { drops, x, y, z };
     }
     return null;
   }
@@ -79,7 +84,7 @@ export class MobManager {
     const x = cx + Math.cos(angle) * dist;
     const z = cz + Math.sin(angle) * dist;
     const y = this.world.getTerrainHeight(Math.floor(x), Math.floor(z));
-    if (y < 25) return;
+    if (y < 51) return; // skip underwater/beach spawns
 
     const type = MOB_POOL[Math.floor(Math.random() * MOB_POOL.length)];
     const mob  = new Mob(type, x, y + 1, z, this.world);
